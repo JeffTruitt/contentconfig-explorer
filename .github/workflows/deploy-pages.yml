@@ -1,0 +1,92 @@
+name: Deploy ContentConfig Explorer to GitHub Pages
+
+# Publishes the static folder (index.html + data/components.json + screenshots/)
+# to GitHub Pages on every push to main, plus on manual dispatch.
+#
+# Setup checklist (one-time, after the first push):
+#   1. Repo Settings -> Pages -> Source: "GitHub Actions"
+#   2. Push to main (or click "Run workflow" on this workflow)
+#   3. Visit the URL shown under Settings -> Pages
+#
+# This workflow does NOT regenerate data/components.json -- that file is
+# committed by hand after running regenerate-catalog.py locally. If you
+# want a scheduled refresh, see the commented-out `cron` block below and
+# add the four DB_* secrets at Settings -> Secrets and variables -> Actions.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Uncomment the schedule + the regenerate job below if you want a nightly
+  # auto-refresh straight from the live DB.
+  # schedule:
+  #   - cron: '0 9 * * *'  # 09:00 UTC every day
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload static artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # The repository root IS the explorer folder, so we publish the
+          # whole thing minus dotfiles / scripts that aren't needed at runtime.
+          path: .
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # ----------------------------------------------------------------------
+  # Optional: scheduled catalog refresh. Activate by:
+  #   1. Uncommenting the schedule trigger above
+  #   2. Uncommenting this job
+  #   3. Adding repo secrets DB_HOST, DB_USER, DB_PASS, TARGET_DB
+  #   4. Ensuring the runner has network access to the DB (you may need a
+  #      self-hosted runner inside the corporate network)
+  # ----------------------------------------------------------------------
+  # refresh-catalog:
+  #   if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: write
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-python@v5
+  #       with:
+  #         python-version: '3.11'
+  #     - run: pip install -r requirements.txt
+  #     - name: Regenerate components.json
+  #       env:
+  #         DB_HOST:   ${{ secrets.DB_HOST }}
+  #         DB_USER:   ${{ secrets.DB_USER }}
+  #         DB_PASS:   ${{ secrets.DB_PASS }}
+  #         TARGET_DB: ${{ secrets.TARGET_DB }}
+  #       run: python regenerate-catalog.py
+  #     - name: Commit if changed
+  #       run: |
+  #         git config user.name  "github-actions[bot]"
+  #         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+  #         if ! git diff --quiet data/components.json; then
+  #           git add data/components.json
+  #           git commit -m "chore: nightly catalog refresh"
+  #           git push
+  #         fi

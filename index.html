@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ContentConfig Explorer — Empyrean Explorer</title>
+<style>
+/* ============================================================
+   ContentConfig Explorer
+   A standalone tool to browse, build, and analyse the
+   Fact_ContentDefinition.ContentConfig JSON shapes used by
+   Empyrean Explorer's Angular frontend.
+   ============================================================ */
+
+* { box-sizing: border-box; }
+:root {
+  --bg: #f6f7fa;
+  --panel: #ffffff;
+  --border: #d8dde4;
+  --border-strong: #b6bdc8;
+  --ink: #1a2942;
+  --ink-soft: #4a5568;
+  --ink-muted: #6b7280;
+  --accent: #185fa5;
+  --accent-soft: #e6f0fa;
+  --good: #2e7d52;
+  --warn: #b07b00;
+  --bad: #884040;
+  --code-bg: #1e293b;
+  --code-ink: #e2e8f0;
+  --code-key: #93c5fd;
+  --code-string: #fcd34d;
+  --code-number: #86efac;
+  --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.5;
+}
+header {
+  background: var(--ink);
+  color: #fff;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: var(--shadow);
+}
+header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+header .meta { font-size: 12px; opacity: 0.75; }
+
+nav.tabs {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+  display: flex;
+  gap: 0;
+}
+nav.tabs button {
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: 12px 20px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+nav.tabs button:hover { background: var(--accent-soft); }
+nav.tabs button.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+main { padding: 0; }
+.tab-panel { display: none; padding: 24px; }
+.tab-panel.active { display: block; }
+
+/* ----- Catalog tab layout ----- */
+.catalog-layout {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 20px;
+  height: calc(100vh - 140px);
+}
+.catalog-sidebar {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-y: auto;
+  padding: 0;
+}
+.catalog-sidebar .filter {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+.catalog-sidebar .filter input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+}
+.catalog-group { padding: 8px 0; }
+.catalog-group h3 {
+  margin: 0;
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--ink-muted);
+  background: var(--bg);
+}
+.variant-row {
+  padding: 10px 14px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  transition: background 0.1s, border-color 0.1s;
+  font-size: 13px;
+}
+.variant-row:hover { background: var(--accent-soft); }
+.variant-row.selected {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+.variant-row .vname { font-weight: 600; color: var(--ink); }
+.variant-row .vmeta { font-size: 11px; color: var(--ink-muted); margin-top: 2px; }
+.variant-row .badges { margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; }
+
+.badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  background: #e5e7eb;
+  color: var(--ink-soft);
+}
+.badge.count { background: var(--ink); color: #fff; }
+.badge.feature { background: var(--accent-soft); color: var(--accent); }
+
+.catalog-detail {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-y: auto;
+  padding: 24px;
+}
+.catalog-detail h2 {
+  margin: 0 0 4px 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.catalog-detail .signature {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: var(--ink-soft);
+  background: var(--bg);
+  padding: 6px 10px;
+  border-radius: 4px;
+  display: inline-block;
+  margin-bottom: 16px;
+}
+.section-header {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--ink-muted);
+  margin: 24px 0 8px 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.attr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.attr-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.attr-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--bg);
+  vertical-align: top;
+}
+.attr-table td.attr-name {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.attr-table td.attr-type {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.attr-table td.attr-required {
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.attr-table td.attr-required.req { color: var(--bad); }
+.attr-table td.attr-required.opt { color: var(--ink-muted); }
+
+pre.json {
+  background: var(--code-bg);
+  color: var(--code-ink);
+  padding: 14px 16px;
+  border-radius: 4px;
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-x: auto;
+  margin: 0;
+  line-height: 1.45;
+}
+pre.json .key    { color: var(--code-key); }
+pre.json .string { color: var(--code-string); }
+pre.json .number { color: var(--code-number); }
+pre.json .bool   { color: #f472b6; }
+pre.json .null   { color: #9ca3af; }
+
+.copy-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  margin-left: 8px;
+}
+.copy-btn:hover { filter: brightness(1.1); }
+
+.usage-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.usage-list li {
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: var(--bg);
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.usage-list li .ci {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--accent);
+}
+.usage-list li .where {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.screenshot-slot {
+  background: var(--bg);
+  border: 2px dashed var(--border-strong);
+  border-radius: 6px;
+  padding: 24px;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.screenshot-slot.has-image { padding: 0; border: 1px solid var(--border); }
+.screenshot-slot img { width: 100%; display: block; border-radius: 6px; }
+.screenshot-slot .filename {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 8px;
+}
+
+/* ----- Pages & Sections tab (mirrors catalog layout) ----- */
+.pages-tree { padding: 6px 0; }
+.tree-node {
+  font-size: 13px;
+  user-select: none;
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+  padding: 5px 8px 5px 4px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  transition: background 0.1s, border-color 0.1s;
+  gap: 4px;
+}
+.tree-row:hover { background: var(--accent-soft); }
+.tree-row.selected {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+.tree-twisty {
+  display: inline-block;
+  width: 14px;
+  flex: 0 0 14px;
+  text-align: center;
+  font-size: 10px;
+  color: var(--ink-muted);
+  transition: transform 0.1s;
+}
+.tree-twisty.empty { visibility: hidden; }
+.tree-row.expanded .tree-twisty { transform: rotate(90deg); }
+.tree-label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-row .lvl-page    { font-weight: 600; color: var(--ink); }
+.tree-row .lvl-section { font-weight: 500; color: var(--ink); }
+.tree-row .lvl-tab     { font-weight: 400; color: var(--ink-soft); }
+.tree-children { display: none; }
+.tree-node.open > .tree-children { display: block; }
+.tree-row .nocontent-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--warn);
+  background: #fff7ed;
+  border: 1px solid #fde7c4;
+  border-radius: 3px;
+  padding: 0 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.tree-row .ci-tag {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+/* ----- Builder tab ----- */
+.builder-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  height: calc(100vh - 140px);
+}
+.builder-form, .builder-output {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 20px;
+  overflow-y: auto;
+}
+.builder-form h3 { margin-top: 0; font-size: 14px; }
+.field-row { margin-bottom: 12px; }
+.field-row label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  margin-bottom: 4px;
+}
+.field-row input[type="text"], .field-row select, .field-row textarea {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+}
+.field-row textarea { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px; min-height: 80px; }
+.checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  font-size: 13px;
+}
+.checkbox-grid label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: normal;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.checkbox-grid label:hover { background: var(--bg); }
+
+.columns-builder {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px;
+  background: var(--bg);
+}
+.column-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px;
+  margin-bottom: 6px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 110px 110px 32px;
+  gap: 6px;
+  align-items: center;
+}
+.column-card input, .column-card select {
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: inherit;
+}
+.column-card .remove-btn {
+  background: var(--bad);
+  color: #fff;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 16px;
+  height: 28px;
+}
+.add-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  margin-top: 8px;
+}
+
+/* ----- Analyser tab ----- */
+.analyser-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  height: calc(100vh - 140px);
+}
+.analyser-input, .analyser-output {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.analyser-input textarea {
+  flex: 1;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  min-height: 300px;
+  resize: vertical;
+}
+.analyser-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+.analyse-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.warning-card, .info-card, .error-card {
+  padding: 8px 12px;
+  border-radius: 4px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  border-left: 3px solid;
+}
+.warning-card { background: #fff7ed; border-color: var(--warn); color: var(--warn); }
+.info-card    { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.error-card   { background: #fee2e2; border-color: var(--bad); color: var(--bad); }
+.warning-card .code, .info-card .code, .error-card .code {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.live-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.live-status.on  { background: var(--good); color: #fff; }
+.live-status.off { background: #9ca3af; color: #fff; }
+
+/* ----- Reference tab ----- */
+.ref-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  max-width: 1200px;
+}
+.ref-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 20px;
+}
+.ref-card h2 { margin-top: 0; }
+.ref-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.stat {
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 12px;
+  text-align: center;
+}
+.stat .stat-value { font-size: 24px; font-weight: 700; color: var(--accent); }
+.stat .stat-label { font-size: 11px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+/* utility */
+.muted { color: var(--ink-muted); font-size: 12px; }
+.row-spread { display: flex; align-items: center; justify-content: space-between; }
+.kbd {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  background: var(--bg);
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ContentConfig Explorer</h1>
+  <div class="meta">
+    <span id="meta-source">loading…</span>
+    <span style="margin-left: 16px;">Live API <span id="live-status" class="live-status off">off</span></span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button data-tab="catalog"  class="active">Catalog</button>
+  <button data-tab="pages">Pages &amp; Sections</button>
+  <button data-tab="builder">Builder</button>
+  <button data-tab="analyser">Analyser</button>
+  <button data-tab="reference">Reference</button>
+</nav>
+
+<main>
+  <!-- ============== CATALOG TAB ============== -->
+  <section id="tab-catalog" class="tab-panel active">
+    <div class="catalog-layout">
+      <aside class="catalog-sidebar">
+        <div class="filter">
+          <input type="text" id="catalog-filter" placeholder="Filter variants… (e.g. 'donut', 'kpi', 'simple')">
+        </div>
+        <div id="catalog-list"></div>
+      </aside>
+      <div class="catalog-detail" id="catalog-detail">
+        <div class="empty-state">Select a variant from the list to see its full details.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============== PAGES & SECTIONS TAB ============== -->
+  <!-- Mirror of the Catalog layout: left sidebar = navigable Page > Section > Tab tree,
+       right pane = same detail rendering as the Catalog (header, screenshot slot,
+       attribute table, raw JSON) but without the "Used by" section since the
+       location is implicit from how the user navigated here. -->
+  <section id="tab-pages" class="tab-panel">
+    <div class="catalog-layout">
+      <aside class="catalog-sidebar">
+        <div class="filter">
+          <input type="text" id="pages-filter" placeholder="Filter pages, sections, tabs… (e.g. 'deposit', 'top dep', 'avg balance')">
+        </div>
+        <div id="pages-tree" class="pages-tree"></div>
+      </aside>
+      <div class="catalog-detail" id="pages-detail">
+        <div class="empty-state">Pick a page, section, or tab from the tree to see its ContentConfig.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============== BUILDER TAB ============== -->
+  <section id="tab-builder" class="tab-panel">
+    <div class="builder-layout">
+      <div class="builder-form">
+        <h3>Build a ContentConfig</h3>
+        <p class="muted">Pick a content type and tick which payloads + attributes you want. The JSON updates live on the right.</p>
+
+        <div class="field-row">
+          <label>contentType</label>
+          <select id="b-contentType">
+            <option value="chart">chart</option>
+            <option value="table">table</option>
+            <option value="combo">combo</option>
+            <option value="kpi">kpi</option>
+            <option value="sectionSummaryTable">sectionSummaryTable</option>
+          </select>
+        </div>
+
+        <!-- Chart payload section -->
+        <div id="b-chart-section">
+          <h3 style="margin-top: 24px;">chartPayload</h3>
+          <div class="field-row">
+            <label>chartType</label>
+            <select id="b-chartType">
+              <option value="column">column</option>
+              <option value="stackedBar">stackedBar</option>
+              <option value="stackedLine">stackedLine</option>
+              <option value="comboBarLine">comboBarLine</option>
+              <option value="donut">donut</option>
+              <option value="area">area</option>
+              <option value="divergingBar">divergingBar</option>
+              <option value="kpiSummary">kpiSummary</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label>palette</label>
+            <select id="b-palette">
+              <option value="">(default)</option>
+              <option value="blue">blue</option>
+              <option value="green">green</option>
+              <option value="red">red</option>
+              <option value="purple">purple</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label>title</label>
+            <input type="text" id="b-title" placeholder="Optional chart title">
+          </div>
+          <div class="field-row">
+            <label>chart flags</label>
+            <div class="checkbox-grid">
+              <label><input type="checkbox" id="b-showYAxis"> showYAxis</label>
+              <label><input type="checkbox" id="b-showGridlines"> showGridlines</label>
+              <label><input type="checkbox" id="b-showLegend"> showLegend</label>
+              <label><input type="checkbox" id="b-showTooltips" checked> showTooltips</label>
+              <label><input type="checkbox" id="b-showDataLabels"> showDataLabels</label>
+              <label><input type="checkbox" id="b-showMarkers"> showMarkers</label>
+              <label><input type="checkbox" id="b-dualYAxis"> dualYAxis</label>
+            </div>
+          </div>
+          <div class="field-row">
+            <label>xAxisLabelMode</label>
+            <select id="b-xLabel">
+              <option value="">(unset)</option>
+              <option value="boundaryOnly">boundaryOnly</option>
+              <option value="distributed">distributed</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label>chart datasetLogicalName</label>
+            <input type="text" id="b-chart-dataset" placeholder="e.g. Deposit Top Depositors - Avg Balance Distribution Chart">
+            <button class="add-btn" id="b-chart-fetch" type="button" style="margin-top: 4px;">Fetch from live API</button>
+            <span id="b-chart-fetch-result" class="muted" style="margin-left: 6px;"></span>
+          </div>
+          <div class="field-row">
+            <label>categoryField</label>
+            <input type="text" id="b-categoryField" placeholder="X-axis column name from dataset">
+          </div>
+          <div class="field-row">
+            <label>seriesField <span class="muted">(empty for single-series)</span></label>
+            <input type="text" id="b-seriesField" placeholder="Pivot column name">
+          </div>
+          <div class="field-row">
+            <label>series</label>
+            <div id="b-series-list"></div>
+            <button class="add-btn" id="b-add-series" type="button">+ add series entry</button>
+          </div>
+        </div>
+
+        <!-- Table payload section -->
+        <div id="b-table-section">
+          <h3 style="margin-top: 24px;">tablePayload</h3>
+          <div class="field-row">
+            <label>tableType</label>
+            <select id="b-tableType">
+              <option value="simple">simple</option>
+              <option value="homePageSimpleList">homePageSimpleList</option>
+              <option value="mini">mini</option>
+              <option value="summaryGrid">summaryGrid (not built)</option>
+              <option value="hierarchical">hierarchical (not built)</option>
+              <option value="fullDataTable">fullDataTable (not built)</option>
+              <option value="pivotGrid">pivotGrid (not built)</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label>table datasetLogicalName</label>
+            <input type="text" id="b-table-dataset" placeholder="e.g. Deposit Top Depositors - Avg Balance Distribution">
+            <button class="add-btn" id="b-table-fetch" type="button" style="margin-top: 4px;">Fetch from live API</button>
+            <span id="b-table-fetch-result" class="muted" style="margin-left: 6px;"></span>
+          </div>
+          <div class="field-row">
+            <label>columns</label>
+            <div class="columns-builder" id="b-columns-list"></div>
+            <button class="add-btn" id="b-add-column" type="button">+ add column</button>
+          </div>
+          <div class="field-row">
+            <label>defaultSort</label>
+            <div style="display: flex; gap: 6px;">
+              <input type="text" id="b-sort-field" placeholder="field key (camelCase)" style="flex: 1;">
+              <select id="b-sort-order"><option value="">(none)</option><option value="asc">asc</option><option value="desc">desc</option></select>
+            </div>
+          </div>
+          <div class="field-row">
+            <label><input type="checkbox" id="b-rankBadges"> showRankBadges</label>
+          </div>
+        </div>
+
+        <!-- Combo layout -->
+        <div id="b-combo-section">
+          <h3 style="margin-top: 24px;">comboLayout</h3>
+          <div class="field-row">
+            <label>primaryPosition (chart side)</label>
+            <select id="b-primary"><option value="left">left</option><option value="top">top</option><option value="bottom">bottom</option><option value="right">right</option></select>
+          </div>
+          <div class="field-row">
+            <label>secondaryPosition (table side)</label>
+            <select id="b-secondary"><option value="right">right</option><option value="bottom">bottom</option><option value="top">top</option><option value="left">left</option></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="builder-output">
+        <div class="row-spread" style="margin-bottom: 10px;">
+          <h3 style="margin: 0;">Output JSON</h3>
+          <div>
+            <button class="copy-btn" onclick="copyBuilderJson()">Copy</button>
+            <button class="copy-btn" onclick="downloadBuilderJson()">Download</button>
+          </div>
+        </div>
+        <div id="b-clone-banner"></div>
+        <div id="b-validation"></div>
+        <pre class="json" id="b-output">{}</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============== ANALYSER TAB ============== -->
+  <section id="tab-analyser" class="tab-panel">
+    <div class="analyser-layout">
+      <div class="analyser-input">
+        <h3 style="margin-top: 0;">Paste a ContentConfig JSON</h3>
+        <textarea id="a-input" placeholder='Paste ContentConfig JSON here, e.g.:
+{
+  "contentType": "combo",
+  "chartPayload": { ... },
+  "tablePayload": { ... }
+}'></textarea>
+        <div class="analyser-actions">
+          <button class="analyse-btn" id="a-analyse">Analyse</button>
+          <button class="copy-btn" id="a-load-from-db" type="button">Load existing CI from DB</button>
+          <span id="a-load-status" class="muted"></span>
+        </div>
+      </div>
+      <div class="analyser-output" id="a-output">
+        <div class="empty-state">Paste a ContentConfig JSON on the left and click Analyse.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============== REFERENCE TAB ============== -->
+  <section id="tab-reference" class="tab-panel">
+    <div class="ref-layout">
+      <div class="ref-card">
+        <h2>About this catalog</h2>
+        <p>This explorer documents every <code>Fact_ContentDefinition.ContentConfig</code> shape currently rendering in the Empyrean Explorer frontend, sourced directly from the live <code>explorerba-dev-esd</code> database.</p>
+        <p class="muted">Generated <span id="ref-generated">…</span> from <code id="ref-source">…</code> · <span id="ref-totals">…</span></p>
+        <div class="ref-stats" id="ref-stats"></div>
+      </div>
+
+      <div class="ref-card">
+        <h2>Top-level discriminator: <code>contentType</code></h2>
+        <p>Every ContentConfig MUST start with a <code>contentType</code>. The renderer branches on this and looks for the matching payload(s):</p>
+        <ul>
+          <li><code>chart</code> → reads <code>chartPayload</code> only</li>
+          <li><code>table</code> → reads <code>tablePayload</code> only</li>
+          <li><code>combo</code> → reads <code>chartPayload</code> AND (<code>tablePayload</code> OR <code>kpiPayload</code>); also reads <code>comboLayout</code></li>
+          <li><code>kpi</code> → reads <code>kpiPayload</code> only</li>
+          <li><code>sectionSummaryTable</code> → reads <code>summaryTablePayload</code> only</li>
+        </ul>
+        <p class="muted">If the required payload is missing, the backend <code>ContentTransformationService</code> returns null and the frontend shows "Unable to load content".</p>
+      </div>
+
+      <div class="ref-card">
+        <h2>Live API (Data Component)</h2>
+        <p>Base URL: <code>https://edp-data-component.azurewebsites.net/api</code></p>
+        <ul>
+          <li><code>GET  /datasets/by-name/{logical_name}</code> — fetch dataset metadata + first rows + schema_info</li>
+          <li><code>POST /clients/explorer/draft</code> — create a draft from raw SQL</li>
+          <li><code>POST /datasets/{id}/promote</code> — promote a draft to a logical name</li>
+          <li><code>DELETE /datasets/{id}/unregister</code> — drop a registered dataset</li>
+        </ul>
+        <p class="muted">If you opened this file directly (file:// URL), live API calls may be blocked by CORS. Use the bundled <code>start.ps1</code> / <code>start.bat</code> launcher to serve over <code>http://localhost:8000</code> instead.</p>
+      </div>
+
+      <div class="ref-card">
+        <h2>How to refresh the catalog</h2>
+        <p>The catalog data lives in <code>data/components.json</code>. After any change to <code>Fact_ContentDefinition</code>, regenerate it:</p>
+        <pre class="json">python out/contentconfig-explorer/regenerate-catalog.py</pre>
+        <p>Then hard-refresh this page (<span class="kbd">Ctrl+Shift+R</span>).</p>
+      </div>
+
+      <div class="ref-card">
+        <h2>Adding screenshots</h2>
+        <p>Drop screenshots into <code>screenshots/</code> using the filename convention listed in <code>screenshots/INVENTORY.md</code>. The catalog auto-detects them on next reload.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ============================================================
+   ContentConfig Explorer — application script
+   ============================================================ */
+
+const DC_API_BASE = 'https://edp-data-component.azurewebsites.net/api';
+let DATA = null;       // populated from data/components.json
+let SELECTED_KEY = null;
+let LIVE_OK = false;
+
+// ---------- bootstrap ----------
+async function boot() {
+  try {
+    const r = await fetch('data/components.json');
+    DATA = await r.json();
+  } catch (e) {
+    document.body.innerHTML = '<div style="padding: 40px; font-family: sans-serif;"><h2>Could not load <code>data/components.json</code></h2><p>Open this page from the same folder that contains the <code>data/</code> subfolder, or run <code>python -m http.server</code> and open <code>http://localhost:8000</code>.</p><pre>' + e.message + '</pre></div>';
+    return;
+  }
+  renderHeaderMeta();
+  renderCatalog();
+  renderPagesTree();
+  renderReference();
+  renderBuilder();
+  bindTabs();
+  bindAnalyser();
+  bindBuilder();
+  await probeLiveApi();
+}
+
+function bindTabs() {
+  document.querySelectorAll('nav.tabs button').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    };
+  });
+}
+
+function renderHeaderMeta() {
+  document.getElementById('meta-source').textContent =
+    `${DATA.total_definitions} definitions · ${DATA.variants.length} variants · ${DATA.source_db}`;
+}
+
+async function probeLiveApi() {
+  try {
+    const r = await fetch(DC_API_BASE + '/datasets/by-name/Deposit%20Top%20Depositors%20-%20Avg%20Balance%20Distribution', { method: 'GET' });
+    LIVE_OK = r.ok;
+  } catch (e) {
+    LIVE_OK = false;
+  }
+  const tag = document.getElementById('live-status');
+  tag.textContent = LIVE_OK ? 'on' : 'off';
+  tag.className = 'live-status ' + (LIVE_OK ? 'on' : 'off');
+}
+
+// ---------- catalog ----------
+function describeVariant(v) {
+  const ct = v.contentType, x = v.chartType, t = v.tableType;
+  if (ct === 'combo') {
+    const sides = (v.comboPrimary || v.comboSecondary)
+      ? ` · ${v.comboPrimary || '?'}/${v.comboSecondary || '?'}` : '';
+    return `${ct} · ${x || '?'}${t ? ' + ' + t : ''}${sides}`;
+  }
+  if (ct === 'chart') return `${ct} · ${x || '?'}`;
+  if (ct === 'table') return `${ct} · ${t || '?'}`;
+  return ct;
+}
+function variantFingerprint(v) {
+  const x = v.chartType, t = v.tableType;
+  if (v.contentType === 'combo') return `${x || '∅'} + ${t || '∅'}  (${v.comboPrimary || '∅'} / ${v.comboSecondary || '∅'})`;
+  if (v.contentType === 'chart') return x || '∅';
+  if (v.contentType === 'table') return t || '∅';
+  return v.contentType;
+}
+
+function renderCatalog() {
+  const container = document.getElementById('catalog-list');
+  const groups = {};
+  DATA.variants.forEach(v => {
+    const ct = v.variant.contentType || '(unknown)';
+    if (!groups[ct]) groups[ct] = [];
+    groups[ct].push(v);
+  });
+  const order = ['chart', 'table', 'combo', 'kpi', 'sectionSummaryTable'];
+  let html = '';
+  for (const ct of order.concat(Object.keys(groups).filter(k => !order.includes(k)))) {
+    if (!groups[ct]) continue;
+    html += `<div class="catalog-group"><h3>${ct} (${groups[ct].length})</h3>`;
+    groups[ct].sort((a, b) => b.count - a.count).forEach(v => {
+      const fp = variantFingerprint(v.variant);
+      const badges = [];
+      if (v.any_column_groups) badges.push(`<span class="badge feature">columnGroups</span>`);
+      if (v.any_rank_badges)   badges.push(`<span class="badge feature">rankBadges</span>`);
+      if (v.any_conditional)   badges.push(`<span class="badge feature">condFmt</span>`);
+      if (v.all_cell_formats.includes('inlineDivergingBar')) badges.push(`<span class="badge feature">inlineDivergingBar</span>`);
+      html += `
+        <div class="variant-row" data-key="${escAttr(v.variant_key)}">
+          <div class="vname">${escHtml(fp)}</div>
+          <div class="vmeta"><span class="badge count">${v.count}</span> ${escHtml(v.examples.length ? v.examples[0].ContentName || v.examples[0].ContentIdentifier : '')}</div>
+          <div class="badges">${badges.join('')}</div>
+        </div>`;
+    });
+    html += `</div>`;
+  }
+  container.innerHTML = html;
+  container.querySelectorAll('.variant-row').forEach(row => {
+    row.onclick = () => selectVariant(row.dataset.key);
+  });
+
+  document.getElementById('catalog-filter').oninput = (e) => {
+    const q = e.target.value.toLowerCase().trim();
+    container.querySelectorAll('.variant-row').forEach(row => {
+      row.style.display = (!q || row.textContent.toLowerCase().includes(q)) ? '' : 'none';
+    });
+    container.querySelectorAll('.catalog-group').forEach(g => {
+      const visible = Array.from(g.querySelectorAll('.variant-row')).some(r => r.style.display !== 'none');
+      g.style.display = visible ? '' : 'none';
+    });
+  };
+
+  if (DATA.variants.length) selectVariant(DATA.variants[0].variant_key);
+}
+
+function selectVariant(key) {
+  SELECTED_KEY = key;
+  document.querySelectorAll('.variant-row').forEach(r => r.classList.toggle('selected', r.dataset.key === key));
+  const variant = DATA.variants.find(v => v.variant_key === key);
+  const detail  = document.getElementById('catalog-detail');
+  if (!variant) { detail.innerHTML = '<div class="empty-state">Variant not found.</div>'; return; }
+
+  // Find the first full ContentConfig matching this variant for an example body
+  const example = (DATA.all_definitions.find(d => d.variant_key === key) || {});
+  const cc = example.raw_config || {};
+  const sig = describeVariant(variant.variant);
+  const fp = variantFingerprint(variant.variant);
+
+  // Attribute introspection — what's set on this example
+  const attrs = introspectConfig(cc);
+
+  // Screenshot filename convention
+  const screenshotName = key.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') + '.png';
+
+  let html = `
+    <h2>${escHtml(fp)}</h2>
+    <div class="signature">${escHtml(sig)}</div>
+    <p class="muted">${variant.count} definition${variant.count === 1 ? '' : 's'} use this variant in <code>${DATA.source_db}</code>.</p>
+
+    <div class="section-header">Screenshot</div>
+    <div class="screenshot-slot" id="ss-slot-${escAttr(screenshotName)}">
+      <div>📷 No screenshot yet</div>
+      <div class="filename">drop into <code>screenshots/${screenshotName}</code></div>
+    </div>
+
+    <div class="section-header">Attributes detected on this example</div>
+    <table class="attr-table">
+      <thead><tr><th>Path</th><th>Type</th><th>Value</th><th>Notes</th></tr></thead>
+      <tbody>${attrs.map(a => `
+        <tr>
+          <td class="attr-name">${escHtml(a.path)}</td>
+          <td class="attr-type">${escHtml(a.type)}</td>
+          <td>${escHtml(a.value)}</td>
+          <td class="muted">${escHtml(a.note)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+
+    <div class="section-header">Example ContentConfig JSON
+      <button class="copy-btn" data-action="copy-json" data-json="${escAttr(JSON.stringify(cc, null, 2))}">Copy</button>
+      ${example.ContentIdentifier ? `
+        <button class="copy-btn" data-action="open-in-builder" data-ci="${escAttr(example.ContentIdentifier)}">Open in Builder</button>
+        <button class="copy-btn" data-action="open-in-analyser" data-ci="${escAttr(example.ContentIdentifier)}">Open in Analyser</button>
+      ` : ''}
+    </div>
+    <pre class="json">${syntaxHighlight(JSON.stringify(cc, null, 2))}</pre>
+
+    <div class="section-header">Used by ${variant.count} ContentDefinition${variant.count === 1 ? '' : 's'}</div>
+    <ul class="usage-list">
+      ${DATA.all_definitions.filter(d => d.variant_key === key).slice(0, 25).map(d => {
+        const u = (d.usage || [])[0] || {};
+        return `<li>
+          <div class="ci">${escHtml(d.ContentIdentifier)}</div>
+          <div class="where">${escHtml(d.ContentName || '')} · <span>${escHtml(u.PageName || '(unwired)')} › ${escHtml(u.SectionTitle || '')}${u.TabName ? ' › ' + escHtml(u.TabName) : ''}</span></div>
+        </li>`;
+      }).join('')}
+    </ul>
+    ${variant.count > 25 ? `<p class="muted">… and ${variant.count - 25} more.</p>` : ''}
+  `;
+  detail.innerHTML = html;
+
+  // Try to load a screenshot if it exists
+  tryLoadScreenshot(screenshotName);
+}
+
+function tryLoadScreenshot(name) {
+  const slot = document.querySelector(`[id="ss-slot-${name.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')}"]`);
+  if (!slot) return;
+  const img = new Image();
+  img.onload = () => {
+    slot.classList.add('has-image');
+    slot.innerHTML = `<img src="screenshots/${name}" alt="Example of ${name}">`;
+  };
+  img.src = 'screenshots/' + name;
+}
+
+// ---------- pages & sections tab ----------
+// Renders the navigable Page > Section > Tab tree on the left and a detail
+// pane on the right. Detail pane reuses the same chrome as the Catalog
+// (header, signature, screenshot slot, attribute table, raw JSON) so the two
+// tabs feel deliberately related -- you arrive at the same JSON via either
+// (1) "I want this kind of component" (Catalog) or (2) "I saw this on
+// page/section X" (Pages & Sections).
+function renderPagesTree() {
+  const container = document.getElementById('pages-tree');
+  if (!DATA.pages_index) {
+    container.innerHTML = '<div class="empty-state">No pages_index in components.json. Re-run regenerate-catalog.py.</div>';
+    return;
+  }
+  let html = '';
+  DATA.pages_index.forEach(p => {
+    const pageKey = `p${p.PageId}`;
+    const sectionsHtml = (p.sections || []).map(s => {
+      const secKey = `s${p.PageId}-${s.SectionId}`;
+      // Hide the empty Detail-shell (TypeCodeId 4) "(no content)" badge: those
+      // are tab containers, not real configuration gaps. Treat them as parents.
+      const isShell = (s.TypeCodeId === 4) && (!s.ContentIdentifier);
+      const tabsHtml = (s.tabs || []).map(t => {
+        const tabKey = `t${p.PageId}-${s.SectionId}-${t.TabId}`;
+        const noCi = !t.ContentIdentifier;
+        return `
+          <div class="tree-node" data-key="${escAttr(tabKey)}">
+            <div class="tree-row" data-ci="${escAttr(t.ContentIdentifier || '')}"
+                 data-page="${escAttr(p.PageName || '')}"
+                 data-section="${escAttr(s.SectionTitle || '')}"
+                 data-tab="${escAttr(t.TabName || '')}"
+                 data-search="${escAttr(((p.PageName || '') + ' ' + (s.SectionTitle || '') + ' ' + (t.TabName || '') + ' ' + (t.ContentIdentifier || '')).toLowerCase())}"
+                 style="padding-left: 44px;">
+              <span class="tree-twisty empty"></span>
+              <span class="tree-label lvl-tab">${escHtml(t.TabName || '(unnamed tab)')}</span>
+              ${noCi ? '<span class="nocontent-tag">no content</span>' : ''}
+            </div>
+          </div>`;
+      }).join('');
+      const hasTabs = (s.tabs || []).length > 0;
+      const noCi = !s.ContentIdentifier && !isShell;
+      return `
+        <div class="tree-node" data-key="${escAttr(secKey)}">
+          <div class="tree-row" data-ci="${escAttr(s.ContentIdentifier || '')}"
+               data-page="${escAttr(p.PageName || '')}"
+               data-section="${escAttr(s.SectionTitle || '')}"
+               data-search="${escAttr(((p.PageName || '') + ' ' + (s.SectionTitle || '') + ' ' + (s.ContentIdentifier || '')).toLowerCase())}"
+               data-toggle="${hasTabs ? '1' : '0'}"
+               style="padding-left: 24px;">
+            <span class="tree-twisty ${hasTabs ? '' : 'empty'}">▶</span>
+            <span class="tree-label lvl-section">${escHtml(s.SectionTitle || '(untitled section)')}</span>
+            ${isShell ? '' : (noCi ? '<span class="nocontent-tag">no content</span>' : '')}
+          </div>
+          <div class="tree-children">${tabsHtml}</div>
+        </div>`;
+    }).join('');
+    html += `
+      <div class="tree-node" data-key="${escAttr(pageKey)}">
+        <div class="tree-row" data-toggle="1"
+             data-search="${escAttr((p.PageName || '').toLowerCase())}"
+             style="padding-left: 8px;">
+          <span class="tree-twisty">▶</span>
+          <span class="tree-label lvl-page">${escHtml(p.PageName || '(unnamed page)')}</span>
+        </div>
+        <div class="tree-children">${sectionsHtml}</div>
+      </div>`;
+  });
+  container.innerHTML = html;
+
+  // Wire row clicks: rows with data-toggle expand/collapse; rows with data-ci
+  // open the detail pane. A row can be both a parent (Detail-shell sections)
+  // and content-bearing -- but in practice toggle-only rows have no CI.
+  container.querySelectorAll('.tree-row').forEach(row => {
+    row.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const ci = row.getAttribute('data-ci');
+      const toggle = row.getAttribute('data-toggle');
+      if (toggle === '1') {
+        const node = row.parentElement;
+        node.classList.toggle('open');
+        row.classList.toggle('expanded');
+      }
+      if (ci) {
+        container.querySelectorAll('.tree-row.selected').forEach(r => r.classList.remove('selected'));
+        row.classList.add('selected');
+        showPagesDetailForCi(ci, {
+          page:    row.getAttribute('data-page'),
+          section: row.getAttribute('data-section'),
+          tab:     row.getAttribute('data-tab') || null,
+        });
+      } else if (toggle !== '1') {
+        // Section/tab with no content -- explain it
+        container.querySelectorAll('.tree-row.selected').forEach(r => r.classList.remove('selected'));
+        row.classList.add('selected');
+        showPagesNoContent({
+          page:    row.getAttribute('data-page'),
+          section: row.getAttribute('data-section'),
+          tab:     row.getAttribute('data-tab') || null,
+        });
+      }
+    });
+  });
+
+  // Search: filter at all three levels and auto-expand parents of matches
+  document.getElementById('pages-filter').addEventListener('input', (e) => {
+    const q = e.target.value.toLowerCase().trim();
+    const allRows = container.querySelectorAll('.tree-row');
+    if (!q) {
+      // Reset to collapsed top-level view
+      container.querySelectorAll('.tree-node').forEach(n => n.classList.remove('open'));
+      container.querySelectorAll('.tree-row.expanded').forEach(r => r.classList.remove('expanded'));
+      allRows.forEach(r => { r.parentElement.style.display = ''; });
+      return;
+    }
+    // First: hide everything
+    container.querySelectorAll('.tree-node').forEach(n => { n.style.display = 'none'; });
+    // Second: show matching nodes and all their ancestors + open ancestors
+    allRows.forEach(row => {
+      const hay = row.getAttribute('data-search') || '';
+      if (hay.includes(q)) {
+        let node = row.parentElement;
+        while (node && node.classList.contains('tree-node')) {
+          node.style.display = '';
+          // Open the parent so the match is visible
+          const parentNode = node.parentElement && node.parentElement.classList.contains('tree-children')
+            ? node.parentElement.parentElement : null;
+          if (parentNode && parentNode.classList.contains('tree-node')) {
+            parentNode.classList.add('open');
+            const parentRow = parentNode.querySelector(':scope > .tree-row');
+            if (parentRow) parentRow.classList.add('expanded');
+          }
+          node = parentNode;
+        }
+      }
+    });
+  });
+}
+
+function showPagesNoContent(loc) {
+  const where = [loc.page, loc.section, loc.tab].filter(Boolean).join(' › ');
+  document.getElementById('pages-detail').innerHTML = `
+    <h2>${escHtml(loc.tab || loc.section || loc.page || '(unknown)')}</h2>
+    <div class="signature">${escHtml(where)}</div>
+    <div class="warning-card" style="margin-top: 16px;">
+      <span class="code">NO_CONTENT_REGISTERED</span>
+      This ${loc.tab ? 'tab' : 'section'} exists in the page configuration but has no
+      <code>ContentIdentifier</code> wired in <code>${escHtml(DATA.source_db)}</code>.
+      Either it is a placeholder slot or the wiring is incomplete.
+    </div>
+    <p class="muted" style="margin-top: 16px;">
+      To populate it, add or update the corresponding row in
+      <code>explorer.Dim_Section</code> or <code>explorer.Dim_TabConfig</code>
+      so its <code>ContentIdentifier</code> points to a row in
+      <code>explorer.Fact_ContentDefinition</code>.
+    </p>
+  `;
+}
+
+function showPagesDetailForCi(ci, loc) {
+  const detail = document.getElementById('pages-detail');
+  const def = DATA.all_definitions.find(d => d.ContentIdentifier === ci);
+  if (!def) {
+    detail.innerHTML = `
+      <h2>${escHtml(ci)}</h2>
+      <div class="signature">${escHtml([loc.page, loc.section, loc.tab].filter(Boolean).join(' › '))}</div>
+      <div class="error-card" style="margin-top: 16px;">
+        <span class="code">CI_NOT_IN_CATALOG</span>
+        ContentIdentifier <code>${escHtml(ci)}</code> is referenced by this page/section but no matching row was found in
+        <code>Fact_ContentDefinition</code>. Tab will show "Unable to load content".
+      </div>`;
+    return;
+  }
+  detail.innerHTML = renderContentDetailHtml(def, loc);
+  // Best-effort screenshot lookup, mirroring the catalog tab
+  const variantKey = def.variant_key;
+  const screenshotName = variantKey.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') + '.png';
+  tryLoadScreenshot(screenshotName);
+}
+
+// Shared detail renderer used by the Pages & Sections tab. Same chrome as the
+// Catalog detail pane (header, signature, screenshot, attribute table, raw
+// JSON) but no "Used by" list -- the user already knows the location because
+// they navigated to it.
+function renderContentDetailHtml(def, loc) {
+  const cc = def.raw_config || {};
+  const variant = (DATA.variants || []).find(v => v.variant_key === def.variant_key) || null;
+  const sig = variant ? describeVariant(variant.variant) : (cc.contentType || '(unknown)');
+  const where = [loc && loc.page, loc && loc.section, loc && loc.tab].filter(Boolean).join(' › ');
+  const attrs = introspectConfig(cc);
+  const screenshotName = def.variant_key.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') + '.png';
+
+  return `
+    <h2>${escHtml(def.ContentName || def.ContentIdentifier)}</h2>
+    <div class="signature">${escHtml(where || sig)}</div>
+    <p class="muted">
+      <code>${escHtml(def.ContentIdentifier)}</code>
+      ${variant ? ` · variant: <code>${escHtml(sig)}</code>` : ''}
+    </p>
+
+    <div class="section-header">Screenshot (variant)</div>
+    <div class="screenshot-slot" id="ss-slot-${escAttr(screenshotName.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, ''))}">
+      <div>📷 No screenshot yet</div>
+      <div class="filename">drop into <code>screenshots/${escHtml(screenshotName)}</code></div>
+    </div>
+
+    <div class="section-header">Attributes detected on this ContentConfig</div>
+    <table class="attr-table">
+      <thead><tr><th>Path</th><th>Type</th><th>Value</th><th>Notes</th></tr></thead>
+      <tbody>${attrs.map(a => `
+        <tr>
+          <td class="attr-name">${escHtml(a.path)}</td>
+          <td class="attr-type">${escHtml(a.type)}</td>
+          <td>${escHtml(a.value)}</td>
+          <td class="muted">${escHtml(a.note)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+
+    <div class="section-header">ContentConfig JSON
+      <button class="copy-btn" data-action="copy-json" data-json="${escAttr(JSON.stringify(cc, null, 2))}">Copy</button>
+      <button class="copy-btn" data-action="open-in-builder" data-ci="${escAttr(def.ContentIdentifier)}">Open in Builder</button>
+      <button class="copy-btn" data-action="open-in-analyser" data-ci="${escAttr(def.ContentIdentifier)}">Open in Analyser</button>
+    </div>
+    <pre class="json">${syntaxHighlight(JSON.stringify(cc, null, 2))}</pre>
+  `;
+}
+
+// Delegated click handler for the Pages & Sections detail action buttons.
+// Using delegation here instead of inline onclick avoids any global-scope
+// timing issues and any escaping problems when ContentIdentifier or JSON
+// content is embedded inside an inline attribute.
+document.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('[data-action]');
+  if (!btn) return;
+  ev.preventDefault();
+  const action = btn.getAttribute('data-action');
+  if (action === 'open-in-analyser') {
+    openInAnalyser(btn.getAttribute('data-ci'));
+  } else if (action === 'open-in-builder') {
+    openInBuilder(btn.getAttribute('data-ci'));
+  } else if (action === 'copy-json') {
+    copyToClipboard(btn.getAttribute('data-json'));
+  } else if (action === 'clear-passthrough') {
+    clearPassthrough();
+  }
+});
+
+function openInAnalyser(ci) {
+  if (!ci || !DATA) return;
+  const def = DATA.all_definitions.find(d => d.ContentIdentifier === ci);
+  if (!def) return;
+  const input = document.getElementById('a-input');
+  if (input) input.value = JSON.stringify(def.raw_config, null, 2);
+  const status = document.getElementById('a-load-status');
+  if (status) status.textContent = `loaded ${ci}`;
+  const analyserBtn = document.querySelector('nav.tabs button[data-tab="analyser"]');
+  if (analyserBtn) analyserBtn.click();
+  if (typeof analyseInput === 'function') analyseInput();
+}
+
+// ---------- "Open in Builder" — clone an existing ContentConfig and pre-fill ----------
+// Pre-fills every Builder UI control from a source ContentConfig and stashes
+// any fields the Builder UI doesn't directly expose into BUILDER_STATE.passthrough
+// so they survive the round-trip back into the output JSON.
+//
+// Two-tier preservation:
+//   * Top-level / payload-level extras  -> BUILDER_STATE.passthrough.{root|chart|table|combo}
+//   * Per-series / per-column extras    -> BUILDER_STATE.series[i]._extra / .columns[i]._extra
+function openInBuilder(ci) {
+  if (!ci || !DATA) return;
+  const def = DATA.all_definitions.find(d => d.ContentIdentifier === ci);
+  if (!def) return;
+  const src = def.raw_config || {};
+
+  if (isBuilderDirty()) {
+    if (!confirm('This will replace your current Builder state. Continue?')) return;
+  }
+
+  const preserved = preFillBuilderFromConfig(src);
+
+  const builderBtn = document.querySelector('nav.tabs button[data-tab="builder"]');
+  if (builderBtn) builderBtn.click();
+
+  renderBuilderSeries();
+  renderBuilderColumns();
+  updateBuilder();
+
+  const banner = document.getElementById('b-clone-banner');
+  if (banner) {
+    if (preserved.length) {
+      banner.innerHTML = `
+        <div class="info-card" style="margin-bottom: 10px;">
+          <span class="code">CLONED FROM ${escHtml(ci)}</span>
+          The Builder doesn't have form fields for the following property${preserved.length === 1 ? '' : 'ies'},
+          so they've been preserved silently in the output JSON:
+          <code>${preserved.map(escHtml).join(', ')}</code>.
+          Edit the JSON directly on the right, or remove them by clicking
+          <a href="#" data-action="clear-passthrough">clear preserved fields</a>.
+        </div>`;
+    } else {
+      banner.innerHTML = `
+        <div class="info-card" style="margin-bottom: 10px;">
+          <span class="code">CLONED FROM ${escHtml(ci)}</span>
+          All fields were mappable to Builder controls. Tweak and copy as normal.
+        </div>`;
+    }
+  }
+}
+
+function isBuilderDirty() {
+  // Heuristic: treat the Builder as dirty if anything text-like has a value
+  // or any series/column has been populated beyond the empty default row.
+  const textIds = ['b-title','b-chart-dataset','b-categoryField','b-seriesField',
+                   'b-table-dataset','b-sort-field'];
+  if (textIds.some(id => (document.getElementById(id) || {}).value)) return true;
+  if (BUILDER_STATE.series.some(s => s.name || s.valueField || s.filterValue)) return true;
+  if (BUILDER_STATE.columns.some(c => c.sourceField || c.field || c.header)) return true;
+  if (BUILDER_STATE.passthrough && Object.keys(BUILDER_STATE.passthrough).some(k => Object.keys(BUILDER_STATE.passthrough[k] || {}).length)) return true;
+  return false;
+}
+
+function preFillBuilderFromConfig(srcRaw) {
+  // Deep-clone so we can mutate freely while extracting passthrough.
+  const src = JSON.parse(JSON.stringify(srcRaw || {}));
+  BUILDER_STATE.passthrough = { root: {}, chart: {}, chartDataMapping: {}, table: {}, tableDataMapping: {}, combo: {} };
+  const preservedPaths = [];
+
+  const setVal  = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v == null ? '' : v); };
+  const setBool = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+
+  const ct = src.contentType || 'chart';
+  setVal('b-contentType', ct);
+
+  // Chart payload --------------------------------------------------------
+  if (src.chartPayload) {
+    const cp = src.chartPayload;
+    setVal('b-chartType',     cp.chartType   || 'column');
+    setVal('b-palette',       cp.palette     || '');
+    setVal('b-title',         cp.title       || '');
+    ['showYAxis','showGridlines','showLegend','showTooltips','showDataLabels','showMarkers','dualYAxis']
+      .forEach(k => setBool('b-' + k, cp[k]));
+    // xAxisLabelMode: dropdown only knows 'boundaryOnly' / 'distributed' — preserve unknown values
+    const knownX = ['', 'boundaryOnly', 'distributed'];
+    if (knownX.includes(cp.xAxisLabelMode || '')) {
+      setVal('b-xLabel', cp.xAxisLabelMode || '');
+    } else {
+      setVal('b-xLabel', '');
+      BUILDER_STATE.passthrough.chart.xAxisLabelMode = cp.xAxisLabelMode;
+      preservedPaths.push(`chartPayload.xAxisLabelMode="${cp.xAxisLabelMode}"`);
+    }
+
+    const dm = cp.dataMapping || {};
+    setVal('b-chart-dataset', dm.datasetLogicalName || '');
+    setVal('b-categoryField', dm.categoryField || '');
+    setVal('b-seriesField',   dm.seriesField || '');
+
+    const knownSeriesKeys = new Set(['name','filterValue','valueField']);
+    BUILDER_STATE.series = (dm.series || []).map(s => {
+      const known = { name: s.name || '', filterValue: s.filterValue || '', valueField: s.valueField || '' };
+      const extra = {};
+      Object.keys(s).forEach(k => { if (!knownSeriesKeys.has(k)) extra[k] = s[k]; });
+      if (Object.keys(extra).length) {
+        Object.keys(extra).forEach(k => preservedPaths.push(`chartPayload.dataMapping.series[].${k}`));
+        return { ...known, _extra: extra };
+      }
+      return known;
+    });
+    if (!BUILDER_STATE.series.length) BUILDER_STATE.series = [{ name: '', filterValue: '', valueField: '' }];
+
+    // Anything else on chartPayload.dataMapping that isn't categoryField / seriesField / series / datasetLogicalName
+    const knownDmKeys = new Set(['datasetLogicalName','categoryField','seriesField','series']);
+    Object.keys(dm).forEach(k => {
+      if (!knownDmKeys.has(k)) {
+        BUILDER_STATE.passthrough.chartDataMapping[k] = dm[k];
+        preservedPaths.push(`chartPayload.dataMapping.${k}`);
+      }
+    });
+
+    // Anything else on chartPayload itself
+    const knownChartKeys = new Set(['chartType','palette','title','showYAxis','showGridlines','showLegend','showTooltips','showDataLabels','showMarkers','dualYAxis','xAxisLabelMode','dataMapping']);
+    Object.keys(cp).forEach(k => {
+      if (!knownChartKeys.has(k)) {
+        BUILDER_STATE.passthrough.chart[k] = cp[k];
+        preservedPaths.push(`chartPayload.${k}`);
+      }
+    });
+  }
+
+  // Table payload --------------------------------------------------------
+  if (src.tablePayload) {
+    const tp = src.tablePayload;
+    setVal('b-tableType', tp.tableType || 'simple');
+    const dm = tp.dataMapping || {};
+    setVal('b-table-dataset', dm.datasetLogicalName || '');
+
+    const knownColKeys = new Set(['sourceField','field','header','align','format','width']);
+    BUILDER_STATE.columns = (dm.columns || []).map(c => {
+      const known = {
+        sourceField: c.sourceField || '',
+        field:       c.field || '',
+        header:      c.header || '',
+        align:       c.align || 'left',
+        format:      c.format || 'text',
+        width:       c.width != null ? String(c.width) : '',
+      };
+      const extra = {};
+      Object.keys(c).forEach(k => { if (!knownColKeys.has(k)) extra[k] = c[k]; });
+      if (Object.keys(extra).length) {
+        Object.keys(extra).forEach(k => preservedPaths.push(`tablePayload.dataMapping.columns[].${k}`));
+        return { ...known, _extra: extra };
+      }
+      return known;
+    });
+    if (!BUILDER_STATE.columns.length) BUILDER_STATE.columns = [{ sourceField: '', field: '', header: '', align: 'left', format: 'text', width: '' }];
+
+    setVal('b-sort-field', (tp.defaultSort || {}).field || '');
+    setVal('b-sort-order', (tp.defaultSort || {}).order || '');
+    setBool('b-rankBadges', !!tp.showRankBadges);
+
+    const knownDmKeys = new Set(['datasetLogicalName','columns']);
+    Object.keys(dm).forEach(k => {
+      if (!knownDmKeys.has(k)) {
+        BUILDER_STATE.passthrough.tableDataMapping[k] = dm[k];
+        preservedPaths.push(`tablePayload.dataMapping.${k}`);
+      }
+    });
+
+    const knownTableKeys = new Set(['tableType','dataMapping','defaultSort','showRankBadges']);
+    Object.keys(tp).forEach(k => {
+      if (!knownTableKeys.has(k)) {
+        BUILDER_STATE.passthrough.table[k] = tp[k];
+        preservedPaths.push(`tablePayload.${k}`);
+      }
+    });
+  }
+
+  // Combo layout ---------------------------------------------------------
+  if (src.comboLayout) {
+    const cl = src.comboLayout;
+    setVal('b-primary',   cl.primaryPosition   || cl.chartPosition || 'left');
+    setVal('b-secondary', cl.secondaryPosition || cl.tablePosition || 'right');
+
+    const knownComboKeys = new Set(['primaryPosition','secondaryPosition']);
+    Object.keys(cl).forEach(k => {
+      if (!knownComboKeys.has(k)) {
+        BUILDER_STATE.passthrough.combo[k] = cl[k];
+        preservedPaths.push(`comboLayout.${k}`);
+      }
+    });
+  }
+
+  // Top-level extras (kpiPayload, summaryTablePayload, warnings, pyramidProvenance, etc.)
+  const knownRootKeys = new Set(['contentType','chartPayload','tablePayload','comboLayout']);
+  Object.keys(src).forEach(k => {
+    if (!knownRootKeys.has(k)) {
+      BUILDER_STATE.passthrough.root[k] = src[k];
+      preservedPaths.push(k);
+    }
+  });
+
+  return preservedPaths;
+}
+
+function clearPassthrough() {
+  BUILDER_STATE.passthrough = { root: {}, chart: {}, chartDataMapping: {}, table: {}, tableDataMapping: {}, combo: {} };
+  // Also strip per-series and per-column _extra
+  BUILDER_STATE.series.forEach(s => { delete s._extra; });
+  BUILDER_STATE.columns.forEach(c => { delete c._extra; });
+  const banner = document.getElementById('b-clone-banner');
+  if (banner) banner.innerHTML = '';
+  updateBuilder();
+}
+
+// ---------- attribute introspection ----------
+function introspectConfig(cc) {
+  const out = [];
+  function walk(obj, path) {
+    if (obj === null || obj === undefined) return;
+    if (typeof obj !== 'object') {
+      out.push({ path: path, type: typeof obj, value: JSON.stringify(obj), note: ATTR_NOTES[stripIndices(path)] || '' });
+      return;
+    }
+    if (Array.isArray(obj)) {
+      out.push({ path: path, type: 'array', value: `[${obj.length} item${obj.length === 1 ? '' : 's'}]`, note: ATTR_NOTES[stripIndices(path)] || '' });
+      obj.forEach((el, i) => walk(el, `${path}[${i}]`));
+      return;
+    }
+    if (path) out.push({ path: path, type: 'object', value: `{${Object.keys(obj).length} key${Object.keys(obj).length === 1 ? '' : 's'}}`, note: ATTR_NOTES[stripIndices(path)] || '' });
+    Object.keys(obj).forEach(k => walk(obj[k], path ? path + '.' + k : k));
+  }
+  walk(cc, '');
+  return out.slice(0, 200); // safety cap
+}
+function stripIndices(p) { return p.replace(/\[\d+\]/g, '[]'); }
+
+// ---------- attribute documentation ----------
+const ATTR_NOTES = {
+  'contentType':                  'Top-level discriminator. One of chart | table | combo | kpi | sectionSummaryTable.',
+  'chartPayload':                 'Required when contentType is chart or combo.',
+  'chartPayload.chartType':       'Discriminator for the chart factory.',
+  'chartPayload.palette':         'Color palette: blue | green | red | purple. Default depends on chartType.',
+  'chartPayload.title':           'Optional title. Supports {TOKEN} placeholders resolved from first dataset row.',
+  'chartPayload.showYAxis':       'Boolean. Defaults vary by chartType (off for area minimal, on for everything else).',
+  'chartPayload.showGridlines':   'Boolean. Same default rules as showYAxis.',
+  'chartPayload.showLegend':      'Boolean. Default false for single-series, true for multi-series.',
+  'chartPayload.showTooltips':    'Boolean. Default true.',
+  'chartPayload.showDataLabels':  'Boolean. Default false.',
+  'chartPayload.showMarkers':     'Boolean (line charts only). Default true.',
+  'chartPayload.dualYAxis':       'Boolean. Required for comboBarLine to actually use two axes.',
+  'chartPayload.xAxisLabelMode':  'boundaryOnly (start+end) or distributed (every Nth tick). Used by area chart.',
+  'chartPayload.dataMapping':                         'Tells the renderer where to read data.',
+  'chartPayload.dataMapping.datasetLogicalName':      'Registered Data Component dataset name (case + spaces matter).',
+  'chartPayload.dataMapping.categoryField':           'Column for the X-axis (or slice label for donut).',
+  'chartPayload.dataMapping.seriesField':             'Pivot column for stacked/grouped series. Empty string for single-series.',
+  'chartPayload.dataMapping.series':                  'Array of series entries. Stacked charts need one entry per stack value.',
+  'chartPayload.dataMapping.series[].name':           'Display label for the series.',
+  'chartPayload.dataMapping.series[].filterValue':    'Value to filter rows when seriesField is set. Empty for single-series.',
+  'chartPayload.dataMapping.series[].valueField':     'Numeric column for the bar/line height.',
+  'chartPayload.dataMapping.series[].type':           'Used by comboBarLine: bar or line per series.',
+  'chartPayload.dataMapping.series[].yAxisIndex':     'Used by comboBarLine: 0 = left axis, 1 = right axis.',
+  'chartPayload.dataMapping.series[].color':          'Hex color override.',
+  'chartPayload.dataMapping.series[].valueFormat':    'Per-series format override (currency / percentage / number).',
+
+  'tablePayload':                                     'Required when contentType is table or combo.',
+  'tablePayload.tableType':                           'Renderer discriminator. simple is the legacy default; homePageSimpleList for ranked lists.',
+  'tablePayload.dataMapping.datasetLogicalName':      'Registered dataset name.',
+  'tablePayload.dataMapping.columns':                 'Array of column definitions in display order.',
+  'tablePayload.dataMapping.columns[].sourceField':   'Column name from the dataset (matches schema_info[].name).',
+  'tablePayload.dataMapping.columns[].field':         'camelCase key the Angular renderer uses.',
+  'tablePayload.dataMapping.columns[].header':        'Display header text. Supports {TOKEN} placeholders only on chartPayload.title and columnGroups[].subHeader.',
+  'tablePayload.dataMapping.columns[].headerAlign':   'left | right | center. Defaults to left.',
+  'tablePayload.dataMapping.columns[].align':         'Cell alignment.',
+  'tablePayload.dataMapping.columns[].format':        'text | currency | compactCurrency | percentage | number | date | link | inlineDivergingBar.',
+  'tablePayload.dataMapping.columns[].width':         'Column width in pixels (renderer support varies by tableType).',
+  'tablePayload.dataMapping.columns[].highlightPositive': 'Boolean. Color positive cells green (#2E7D52).',
+  'tablePayload.dataMapping.columns[].highlightNegative': 'Boolean. Color negative cells red (#884040).',
+  'tablePayload.dataMapping.columnGroups':            'Two-level header bands. Each entry: header, optional subHeader, columns (0-based indices).',
+  'tablePayload.defaultSort':                         'Initial sort. field is the camelCase key, order is asc | desc.',
+  'tablePayload.showRankBadges':                      'When true, render numbered rank circles in column 1.',
+
+  'comboLayout':                  'Layout pairing for combo. Use legacy field names primaryPosition / secondaryPosition (FE has not migrated to chartPosition yet).',
+  'comboLayout.primaryPosition':  'Position of chartPayload: left | top | bottom | right (right is unprecedented).',
+  'comboLayout.secondaryPosition':'Position of tablePayload (or kpiPayload).',
+  'comboLayout.primaryWidth':     'Optional CSS width for the primary slot (renderer may ignore — no precedent in working combos).',
+  'comboLayout.secondaryWidth':   'Optional CSS width for the secondary slot.',
+
+  'kpiPayload':                                       'Required when contentType is kpi.',
+  'kpiPayload.dataMapping.datasetLogicalName':        'Registered dataset name.',
+  'kpiPayload.dataMapping.headlineField':             'Column for the hero number.',
+  'kpiPayload.dataMapping.headlineFormat':            'currency | compactCurrency | percentage | number.',
+  'kpiPayload.dataMapping.headlineLabel':             'Sub-label under the hero number (e.g. "Today").',
+  'kpiPayload.dataMapping.rows':                      'Delta-row entries shown beneath the hero.',
+
+  'summaryTablePayload':                              'Required when contentType is sectionSummaryTable.',
+  'summaryTablePayload.dataMapping.metricField':      'Column key whose value identifies which row a record belongs to.',
+  'summaryTablePayload.dataMapping.columns':          'Period/value columns. Pre-pivoted; one column per period.',
+  'summaryTablePayload.dataMapping.rows':             'Metric rows. One entry per metricField value.',
+
+  'warnings':                     'Array of migration / authoring warnings (skill-emitted).',
+  'pyramidProvenance':            'Audit trail for migrations from Pyramid Analytics. Optional.',
+};
+
+// ---------- builder ----------
+const BUILDER_STATE = {
+  series: [],
+  columns: [],
+  // Passthrough buckets for fields the Builder UI doesn't expose. Populated by
+  // openInBuilder() and merged back into the output JSON by buildConfigFromState()
+  // so cloning a complex source doesn't silently lose properties on round-trip.
+  passthrough: { root: {}, chart: {}, chartDataMapping: {}, table: {}, tableDataMapping: {}, combo: {} },
+};
+function bindBuilder() {
+  // wire change handlers
+  document.querySelectorAll('#tab-builder input, #tab-builder select').forEach(el => {
+    el.addEventListener('input', updateBuilder);
+    el.addEventListener('change', updateBuilder);
+  });
+  document.getElementById('b-add-series').onclick = () => { BUILDER_STATE.series.push({ name: '', filterValue: '', valueField: '' }); renderBuilderSeries(); updateBuilder(); };
+  document.getElementById('b-add-column').onclick = () => { BUILDER_STATE.columns.push({ sourceField: '', field: '', header: '', align: 'left', format: 'text', width: '' }); renderBuilderColumns(); updateBuilder(); };
+  document.getElementById('b-chart-fetch').onclick = () => fetchAndPrefill('chart');
+  document.getElementById('b-table-fetch').onclick = () => fetchAndPrefill('table');
+}
+function renderBuilder() {
+  // start with one default series + one default column for ergonomics
+  if (!BUILDER_STATE.series.length)  BUILDER_STATE.series.push({ name: '', filterValue: '', valueField: '' });
+  if (!BUILDER_STATE.columns.length) BUILDER_STATE.columns.push({ sourceField: '', field: '', header: '', align: 'left', format: 'text', width: '' });
+  renderBuilderSeries();
+  renderBuilderColumns();
+  updateBuilder();
+  toggleBuilderSections();
+}
+function renderBuilderSeries() {
+  const c = document.getElementById('b-series-list');
+  c.innerHTML = BUILDER_STATE.series.map((s, i) => `
+    <div class="column-card">
+      <input placeholder="name"        value="${escAttr(s.name)}"        data-i="${i}" data-k="name">
+      <input placeholder="filterValue" value="${escAttr(s.filterValue)}" data-i="${i}" data-k="filterValue">
+      <input placeholder="valueField"  value="${escAttr(s.valueField)}"  data-i="${i}" data-k="valueField">
+      <span class="muted" style="font-size: 11px;">series</span>
+      <button class="remove-btn" data-r="${i}" data-list="series">×</button>
+    </div>`).join('');
+  c.querySelectorAll('input').forEach(inp => {
+    inp.oninput = () => { BUILDER_STATE.series[+inp.dataset.i][inp.dataset.k] = inp.value; updateBuilder(); };
+  });
+  c.querySelectorAll('button.remove-btn').forEach(b => {
+    b.onclick = () => { BUILDER_STATE.series.splice(+b.dataset.r, 1); renderBuilderSeries(); updateBuilder(); };
+  });
+}
+function renderBuilderColumns() {
+  const c = document.getElementById('b-columns-list');
+  c.innerHTML = BUILDER_STATE.columns.map((col, i) => `
+    <div class="column-card">
+      <input placeholder="sourceField" value="${escAttr(col.sourceField)}" data-i="${i}" data-k="sourceField">
+      <input placeholder="field (camelCase)"      value="${escAttr(col.field)}"       data-i="${i}" data-k="field">
+      <input placeholder="header"      value="${escAttr(col.header)}"      data-i="${i}" data-k="header">
+      <select data-i="${i}" data-k="format">
+        ${['text','currency','compactCurrency','percentage','number','date','link','inlineDivergingBar'].map(f => `<option ${col.format===f?'selected':''}>${f}</option>`).join('')}
+      </select>
+      <button class="remove-btn" data-r="${i}" data-list="columns">×</button>
+    </div>`).join('');
+  c.querySelectorAll('input,select').forEach(inp => {
+    inp.oninput  = () => { BUILDER_STATE.columns[+inp.dataset.i][inp.dataset.k] = inp.value; updateBuilder(); };
+    inp.onchange = inp.oninput;
+  });
+  c.querySelectorAll('button.remove-btn').forEach(b => {
+    b.onclick = () => { BUILDER_STATE.columns.splice(+b.dataset.r, 1); renderBuilderColumns(); updateBuilder(); };
+  });
+}
+function toggleBuilderSections() {
+  const ct = document.getElementById('b-contentType').value;
+  document.getElementById('b-chart-section').style.display  = (ct === 'chart' || ct === 'combo' || ct === 'kpi') ? '' : 'none';
+  document.getElementById('b-table-section').style.display  = (ct === 'table' || ct === 'combo') ? '' : 'none';
+  document.getElementById('b-combo-section').style.display  = (ct === 'combo') ? '' : 'none';
+}
+function buildConfigFromState() {
+  const ct = document.getElementById('b-contentType').value;
+  const pt = BUILDER_STATE.passthrough || { root: {}, chart: {}, chartDataMapping: {}, table: {}, tableDataMapping: {}, combo: {} };
+  const cc = { contentType: ct };
+
+  if (ct === 'chart' || ct === 'combo') {
+    const cp = {
+      chartType: document.getElementById('b-chartType').value,
+    };
+    const palette = document.getElementById('b-palette').value; if (palette) cp.palette = palette;
+    const title   = document.getElementById('b-title').value;   if (title)   cp.title = title;
+    ['showYAxis','showGridlines','showLegend','showTooltips','showDataLabels','showMarkers','dualYAxis'].forEach(k => {
+      cp[k] = document.getElementById('b-' + k).checked;
+    });
+    const xLabel = document.getElementById('b-xLabel').value; if (xLabel) cp.xAxisLabelMode = xLabel;
+    cp.dataMapping = {
+      datasetLogicalName: document.getElementById('b-chart-dataset').value,
+      categoryField:      document.getElementById('b-categoryField').value,
+      seriesField:        document.getElementById('b-seriesField').value,
+      series:             BUILDER_STATE.series.filter(s => s.name || s.valueField).map(s => {
+        const e = { name: s.name, filterValue: s.filterValue, valueField: s.valueField };
+        // Merge per-series passthrough (e.g. type, yAxisIndex, color)
+        if (s._extra) Object.assign(e, s._extra);
+        return e;
+      }),
+    };
+    // Merge per-payload passthrough into chart.dataMapping and chartPayload
+    Object.assign(cp.dataMapping, pt.chartDataMapping || {});
+    Object.assign(cp, pt.chart || {});
+    cc.chartPayload = cp;
+  }
+  if (ct === 'table' || ct === 'combo') {
+    const tp = {
+      tableType: document.getElementById('b-tableType').value,
+      dataMapping: {
+        datasetLogicalName: document.getElementById('b-table-dataset').value,
+        columns: BUILDER_STATE.columns.filter(c => c.sourceField || c.field || c.header).map(c => {
+          const e = {
+            sourceField: c.sourceField,
+            field:       c.field,
+            header:      c.header,
+            align:       c.align || 'left',
+            format:      c.format || 'text',
+          };
+          if (c.width) e.width = +c.width || c.width;
+          // Merge per-column passthrough (e.g. headerAlign, highlightPositive, conditionalFormat)
+          if (c._extra) Object.assign(e, c._extra);
+          return e;
+        }),
+      },
+    };
+    const sf = document.getElementById('b-sort-field').value;
+    const so = document.getElementById('b-sort-order').value;
+    if (sf && so) tp.defaultSort = { field: sf, order: so };
+    if (document.getElementById('b-rankBadges').checked) tp.showRankBadges = true;
+    Object.assign(tp.dataMapping, pt.tableDataMapping || {});
+    Object.assign(tp, pt.table || {});
+    cc.tablePayload = tp;
+  }
+  if (ct === 'combo') {
+    cc.comboLayout = {
+      primaryPosition:   document.getElementById('b-primary').value,
+      secondaryPosition: document.getElementById('b-secondary').value,
+    };
+    Object.assign(cc.comboLayout, pt.combo || {});
+  }
+  // Top-level extras (kpiPayload, summaryTablePayload, warnings, pyramidProvenance, etc.)
+  Object.assign(cc, pt.root || {});
+  return cc;
+}
+function updateBuilder() {
+  toggleBuilderSections();
+  const cc = buildConfigFromState();
+  document.getElementById('b-output').innerHTML = syntaxHighlight(JSON.stringify(cc, null, 2));
+  // quick validation
+  const issues = quickValidate(cc);
+  document.getElementById('b-validation').innerHTML = issues.map(i => `
+    <div class="${i.level}-card"><span class="code">${i.code}</span> ${escHtml(i.msg)}</div>
+  `).join('');
+}
+async function fetchAndPrefill(which) {
+  const inputId  = which === 'chart' ? 'b-chart-dataset' : 'b-table-dataset';
+  const resultId = which === 'chart' ? 'b-chart-fetch-result' : 'b-table-fetch-result';
+  const name = document.getElementById(inputId).value.trim();
+  const result = document.getElementById(resultId);
+  if (!name) { result.textContent = 'enter a dataset name first'; return; }
+  result.textContent = 'fetching…';
+  try {
+    const r = await fetch(`${DC_API_BASE}/datasets/by-name/${encodeURIComponent(name)}`);
+    if (!r.ok) { result.textContent = `HTTP ${r.status}`; return; }
+    const body = await r.json();
+    const cols = (body.schema_info || []).map(s => s.name);
+    if (which === 'chart') {
+      // fill categoryField with first column, valueField on first numeric
+      if (cols[0] && !document.getElementById('b-categoryField').value) {
+        document.getElementById('b-categoryField').value = cols[0];
+      }
+      const firstNumeric = (body.schema_info || []).find(s => String(s.type) === '0' || String(s.type) === '1');
+      if (firstNumeric && BUILDER_STATE.series[0] && !BUILDER_STATE.series[0].valueField) {
+        BUILDER_STATE.series[0].valueField = firstNumeric.name;
+        BUILDER_STATE.series[0].name = BUILDER_STATE.series[0].name || firstNumeric.name;
+        renderBuilderSeries();
+      }
+    } else {
+      // build columns from schema
+      if (cols.length && BUILDER_STATE.columns.length === 1 && !BUILDER_STATE.columns[0].sourceField) {
+        BUILDER_STATE.columns = (body.schema_info || []).map(s => ({
+          sourceField: s.name,
+          field:       camelize(s.name),
+          header:      titleCase(s.name),
+          align:       s.type === '2' ? 'left' : 'right',
+          format:      s.type === '1' ? 'currency' : (s.type === '0' ? 'number' : 'text'),
+          width: '',
+        }));
+        renderBuilderColumns();
+      }
+    }
+    result.innerHTML = `<span style="color: var(--good); font-weight: 600;">✓ ${cols.length} columns, ${body.row_count || '?'} rows</span>`;
+    updateBuilder();
+  } catch (e) {
+    result.textContent = 'fetch failed: ' + e.message;
+  }
+}
+function camelize(s) {
+  return s.toLowerCase().split(/[_\s\-]+/).map((w, i) => i === 0 ? w : w[0].toUpperCase() + w.slice(1)).join('');
+}
+function titleCase(s) {
+  return s.toLowerCase().split(/[_\s\-]+/).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+function copyBuilderJson() {
+  const cc = buildConfigFromState();
+  copyToClipboard(JSON.stringify(cc, null, 2));
+}
+function downloadBuilderJson() {
+  const cc = buildConfigFromState();
+  const blob = new Blob([JSON.stringify(cc, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'contentconfig.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ---------- analyser ----------
+function bindAnalyser() {
+  document.getElementById('a-analyse').onclick = analyseInput;
+  document.getElementById('a-load-from-db').onclick = loadFromDbPrompt;
+}
+function loadFromDbPrompt() {
+  const ci = prompt('ContentIdentifier to load (e.g. deposit-topdep-detail-avgbaldist):');
+  if (!ci) return;
+  const def = DATA.all_definitions.find(d => d.ContentIdentifier === ci);
+  if (!def) {
+    document.getElementById('a-load-status').textContent = `'${ci}' not in catalog`;
+    return;
+  }
+  document.getElementById('a-input').value = JSON.stringify(def.raw_config, null, 2);
+  document.getElementById('a-load-status').textContent = `loaded ${ci}`;
+  analyseInput();
+}
+async function analyseInput() {
+  const txt = document.getElementById('a-input').value.trim();
+  const out = document.getElementById('a-output');
+  if (!txt) { out.innerHTML = '<div class="empty-state">Paste JSON first.</div>'; return; }
+  let cc;
+  try { cc = JSON.parse(txt); }
+  catch (e) {
+    out.innerHTML = `<div class="error-card"><span class="code">JSON_PARSE_ERROR</span> ${escHtml(e.message)}</div>`;
+    return;
+  }
+  const issues = quickValidate(cc);
+  const attrs  = introspectConfig(cc);
+  let html = `
+    <h3 style="margin-top: 0;">Analysis</h3>
+    <div class="info-card"><span class="code">contentType</span> ${escHtml(cc.contentType || '(missing!)')}</div>
+  `;
+
+  // chart / table / kpi summary
+  if (cc.chartPayload) {
+    html += `<div class="info-card"><span class="code">chartType</span> ${escHtml(cc.chartPayload.chartType || '?')} · dataset <code>${escHtml((cc.chartPayload.dataMapping || {}).datasetLogicalName || '(none)')}</code></div>`;
+  }
+  if (cc.tablePayload) {
+    const t = cc.tablePayload;
+    const colCount = ((t.dataMapping || {}).columns || []).length;
+    html += `<div class="info-card"><span class="code">tableType</span> ${escHtml(t.tableType || '?')} · ${colCount} column${colCount === 1 ? '' : 's'} · dataset <code>${escHtml((t.dataMapping || {}).datasetLogicalName || '(none)')}</code></div>`;
+  }
+  if (cc.kpiPayload) {
+    const rows = ((cc.kpiPayload.dataMapping || {}).rows || []).length;
+    html += `<div class="info-card"><span class="code">kpiPayload</span> headline=${escHtml((cc.kpiPayload.dataMapping || {}).headlineField || '?')} · ${rows} delta row${rows === 1 ? '' : 's'}</div>`;
+  }
+  if (cc.summaryTablePayload) {
+    const cols = ((cc.summaryTablePayload.dataMapping || {}).columns || []).length;
+    const rows = ((cc.summaryTablePayload.dataMapping || {}).rows || []).length;
+    html += `<div class="info-card"><span class="code">summaryTablePayload</span> ${cols}×${rows} grid · dataset <code>${escHtml((cc.summaryTablePayload.dataMapping || {}).datasetLogicalName || '(none)')}</code></div>`;
+  }
+  if (cc.comboLayout) {
+    html += `<div class="info-card"><span class="code">comboLayout</span> primary=${escHtml(cc.comboLayout.primaryPosition || cc.comboLayout.chartPosition || '?')} · secondary=${escHtml(cc.comboLayout.secondaryPosition || cc.comboLayout.tablePosition || '?')}</div>`;
+  }
+
+  if (issues.length) {
+    html += `<div class="section-header">Validation</div>` + issues.map(i => `
+      <div class="${i.level}-card"><span class="code">${i.code}</span> ${escHtml(i.msg)}</div>`).join('');
+  } else {
+    html += `<div class="section-header">Validation</div><div class="info-card"><span class="code">OK</span> no structural issues found</div>`;
+  }
+
+  // Live API field-validation
+  if (LIVE_OK) {
+    html += `<div class="section-header">Live dataset validation</div><div id="a-live-validation" class="muted">checking…</div>`;
+  }
+
+  html += `<div class="section-header">Attribute breakdown (${attrs.length})</div>
+    <table class="attr-table">
+      <thead><tr><th>Path</th><th>Type</th><th>Value</th><th>Notes</th></tr></thead>
+      <tbody>${attrs.map(a => `
+        <tr><td class="attr-name">${escHtml(a.path)}</td><td class="attr-type">${escHtml(a.type)}</td><td>${escHtml(a.value)}</td><td class="muted">${escHtml(a.note)}</td></tr>
+      `).join('')}</tbody>
+    </table>`;
+
+  out.innerHTML = html;
+
+  if (LIVE_OK) await runLiveValidation(cc);
+}
+
+async function runLiveValidation(cc) {
+  const target = document.getElementById('a-live-validation');
+  if (!target) return;
+  const checks = [];
+  // collect all dataset references and the fields they use
+  function gather(payload, type) {
+    if (!payload || !payload.dataMapping) return;
+    const ds = payload.dataMapping.datasetLogicalName;
+    if (!ds) return;
+    const fields = new Set();
+    if (payload.dataMapping.categoryField) fields.add(payload.dataMapping.categoryField);
+    (payload.dataMapping.series || []).forEach(s => { if (s.valueField) fields.add(s.valueField); });
+    (payload.dataMapping.columns || []).forEach(c => { if (c.sourceField) fields.add(c.sourceField); });
+    if (payload.dataMapping.headlineField) fields.add(payload.dataMapping.headlineField);
+    (payload.dataMapping.rows || []).forEach(r => { if (r.sourceField) fields.add(r.sourceField); });
+    if (payload.dataMapping.metricField) fields.add(payload.dataMapping.metricField);
+    checks.push({ slot: type, datasetLogicalName: ds, fields: Array.from(fields) });
+  }
+  gather(cc.chartPayload, 'chart');
+  gather(cc.tablePayload, 'table');
+  gather(cc.kpiPayload, 'kpi');
+  gather(cc.summaryTablePayload, 'summary');
+
+  if (!checks.length) { target.innerHTML = '<div class="muted">No dataset references found.</div>'; return; }
+
+  let html = '';
+  for (const c of checks) {
+    try {
+      const r = await fetch(`${DC_API_BASE}/datasets/by-name/${encodeURIComponent(c.datasetLogicalName)}`);
+      if (!r.ok) {
+        html += `<div class="error-card"><span class="code">DATASET_NOT_FOUND</span> ${escHtml(c.slot)}: <code>${escHtml(c.datasetLogicalName)}</code> returned HTTP ${r.status}. Tab will show "Unable to load content".</div>`;
+        continue;
+      }
+      const body = await r.json();
+      const realCols = new Set((body.schema_info || []).map(s => s.name));
+      const missing = c.fields.filter(f => !realCols.has(f));
+      const present = c.fields.filter(f => realCols.has(f));
+      if (missing.length) {
+        html += `<div class="error-card"><span class="code">MISSING_FIELDS</span> ${escHtml(c.slot)} dataset <code>${escHtml(c.datasetLogicalName)}</code> is missing: <code>${missing.map(escHtml).join(', ')}</code>. Available: <code>${Array.from(realCols).slice(0, 10).join(', ')}</code></div>`;
+      } else {
+        html += `<div class="info-card"><span class="code">OK</span> ${escHtml(c.slot)} dataset <code>${escHtml(c.datasetLogicalName)}</code> exists, all ${present.length} referenced field${present.length === 1 ? '' : 's'} present in schema.</div>`;
+      }
+    } catch (e) {
+      html += `<div class="error-card"><span class="code">FETCH_ERROR</span> ${escHtml(c.datasetLogicalName)}: ${escHtml(e.message)}</div>`;
+    }
+  }
+  target.innerHTML = html;
+}
+
+function quickValidate(cc) {
+  const issues = [];
+  if (!cc.contentType) issues.push({ level: 'error', code: 'MISSING_CONTENTTYPE', msg: 'contentType is required at the top level.' });
+  const ct = cc.contentType;
+  if (ct === 'chart' && !cc.chartPayload)         issues.push({ level: 'error', code: 'MISSING_CHARTPAYLOAD',         msg: 'contentType=chart requires chartPayload.' });
+  if (ct === 'table' && !cc.tablePayload)         issues.push({ level: 'error', code: 'MISSING_TABLEPAYLOAD',         msg: 'contentType=table requires tablePayload.' });
+  if (ct === 'kpi'   && !cc.kpiPayload)           issues.push({ level: 'error', code: 'MISSING_KPIPAYLOAD',           msg: 'contentType=kpi requires kpiPayload.' });
+  if (ct === 'sectionSummaryTable' && !cc.summaryTablePayload) issues.push({ level: 'error', code: 'MISSING_SUMMARYTABLEPAYLOAD', msg: 'contentType=sectionSummaryTable requires summaryTablePayload.' });
+  if (ct === 'combo') {
+    if (!cc.chartPayload) issues.push({ level: 'error', code: 'MISSING_CHARTPAYLOAD', msg: 'combo requires chartPayload.' });
+    if (!cc.tablePayload && !cc.kpiPayload) issues.push({ level: 'error', code: 'MISSING_SECONDARY_PAYLOAD', msg: 'combo requires either tablePayload or kpiPayload alongside chartPayload.' });
+  }
+
+  if (cc.chartPayload) {
+    const cp = cc.chartPayload;
+    if (!cp.chartType) issues.push({ level: 'error', code: 'MISSING_CHARTTYPE', msg: 'chartPayload.chartType is required.' });
+    if (cp.chartType && !['column','stackedBar','stackedLine','comboBarLine','donut','area','divergingBar','kpiSummary'].includes(cp.chartType)) {
+      issues.push({ level: 'warning', code: 'UNKNOWN_CHARTTYPE', msg: `chartType "${cp.chartType}" is not in the known set. May not render.` });
+    }
+    if (!cp.dataMapping || !cp.dataMapping.datasetLogicalName) issues.push({ level: 'error', code: 'MISSING_CHART_DATASET', msg: 'chartPayload.dataMapping.datasetLogicalName is required.' });
+    if (cp.chartType && ['stackedBar','stackedLine'].includes(cp.chartType)) {
+      const series = (cp.dataMapping || {}).series || [];
+      if (series.length < 2) issues.push({ level: 'warning', code: 'STACKED_SINGLE_SERIES', msg: `${cp.chartType} usually needs >1 series entry; only ${series.length} provided. Will render as single bars.` });
+      series.forEach((s, i) => {
+        if (s.type) issues.push({ level: 'warning', code: 'SERIES_TYPE_OVERRIDE', msg: `series[${i}].type "${s.type}" overrides chartType. Remove unless using comboBarLine.` });
+      });
+    }
+    if (cp.chartType === 'comboBarLine' && !cp.dualYAxis) issues.push({ level: 'warning', code: 'COMBOBARLINE_NO_DUALAXIS', msg: 'comboBarLine usually needs dualYAxis: true to actually use two axes.' });
+  }
+  if (cc.tablePayload) {
+    const tp = cc.tablePayload;
+    if (!tp.tableType) issues.push({ level: 'error', code: 'MISSING_TABLETYPE', msg: 'tablePayload.tableType is required.' });
+    if (tp.tableType && !['simple','homePageSimpleList','mini','summaryGrid','hierarchical','fullDataTable','pivotGrid'].includes(tp.tableType)) {
+      issues.push({ level: 'warning', code: 'UNKNOWN_TABLETYPE', msg: `tableType "${tp.tableType}" is not in the known set.` });
+    }
+    if (tp.tableType && ['summaryGrid','hierarchical','fullDataTable','pivotGrid'].includes(tp.tableType)) {
+      issues.push({ level: 'warning', code: 'UNBUILT_TABLETYPE', msg: `tableType "${tp.tableType}" has a reserved schema but no working FE renderer in this DB.` });
+    }
+    if (!tp.dataMapping || !(tp.dataMapping.columns || []).length) issues.push({ level: 'error', code: 'EMPTY_TABLE_COLUMNS', msg: 'tablePayload.dataMapping.columns must not be empty.' });
+  }
+  if (cc.comboLayout) {
+    if (cc.comboLayout.chartPosition || cc.comboLayout.tablePosition) issues.push({ level: 'warning', code: 'COMBO_LAYOUT_NEW_NAMES', msg: 'This DB\'s renderer expects primaryPosition/secondaryPosition. The new names chartPosition/tablePosition are not yet wired here.' });
+    const pp = cc.comboLayout.primaryPosition;
+    if (pp && pp === 'right') issues.push({ level: 'warning', code: 'COMBO_PRIMARY_RIGHT_UNTESTED', msg: 'primaryPosition=right has only one example in this DB and is not validated. May fall back to default layout.' });
+  }
+  return issues;
+}
+
+// ---------- reference ----------
+function renderReference() {
+  document.getElementById('ref-generated').textContent = new Date(DATA.generated_at).toLocaleString();
+  document.getElementById('ref-source').textContent = DATA.source_db;
+  document.getElementById('ref-totals').textContent = `${DATA.total_definitions} ContentDefinitions, ${DATA.variants.length} variants`;
+  const stats = DATA.aggregates;
+  const cells = [
+    ['contentTypes', stats.contentType.length],
+    ['chartTypes',   stats.chartType.length],
+    ['tableTypes',   stats.tableType.length],
+    ['cellFormats',  stats.cellFormats.length],
+    ['kpi formats',  stats.kpiRowFormats.length],
+    ['summary formats', stats.summaryColFormats.length],
+    ['combo positions', stats.comboPositions.length],
+  ];
+  document.getElementById('ref-stats').innerHTML = cells.map(([k, v]) => `
+    <div class="stat"><div class="stat-value">${v}</div><div class="stat-label">${k}</div></div>
+  `).join('');
+}
+
+// ---------- helpers ----------
+function escHtml(s) {
+  if (s === undefined || s === null) return '';
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function escAttr(s) {
+  return escHtml(s).replace(/"/g, '&quot;');
+}
+function syntaxHighlight(json) {
+  return json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/("(\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(\.\d+)?([eE][+-]?\d+)?)/g, m => {
+      let cls = 'number';
+      if (/^"/.test(m)) cls = /:$/.test(m) ? 'key' : 'string';
+      else if (/true|false/.test(m)) cls = 'bool';
+      else if (/null/.test(m)) cls = 'null';
+      return `<span class="${cls}">${m}</span>`;
+    });
+}
+function copyToClipboard(text) {
+  navigator.clipboard.writeText(text).then(() => {/* could show a toast */});
+}
+
+boot();
+</script>
+
+</body>
+</html>

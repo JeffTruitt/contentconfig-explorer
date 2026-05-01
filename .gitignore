@@ -1,0 +1,20 @@
+# Local DB credentials -- never commit
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.python-version
+
+# IDE / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local launcher artifacts (the http.server process leaves nothing behind,
+# but be safe in case anyone adds logging later)
+*.log
